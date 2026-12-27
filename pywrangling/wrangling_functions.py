@@ -16,7 +16,8 @@ import math
 from typing import Callable, Literal
 
 
-def rename_columns(df, old_names, new_names=None, prefix=None, suffix=None, remove_prefix=None, remove_suffix=None):
+def rename_columns(df, old_names, new_names=None, prefix=None, suffix=None,
+                   remove_prefix=None, remove_suffix=None, *, assert_exists=False):
     """
     Rename columns in a DataFrame.
 
@@ -28,12 +29,14 @@ def rename_columns(df, old_names, new_names=None, prefix=None, suffix=None, remo
     suffix (str, optional): Suffix to add to new column names
     remove_prefix (str, optional): Prefix to remove from column names
     remove_suffix (str, optional): Suffix to remove from column names
+    assert_exists (bool, optional): Require every old name to be present.
+        Defaults to False, so missing columns are ignored.
 
     Returns:
     pd.DataFrame: Modified DataFrame with renamed columns
 
     Raises:
-    ValueError: If old_names is not provided
+    ValueError: If old_names is not provided or a required column is missing
 
     Example without prefix or suffix:
     >>> import pandas as pd
@@ -79,6 +82,16 @@ def rename_columns(df, old_names, new_names=None, prefix=None, suffix=None, remo
     0  1  4  7
     1  2  5  8
     2  3  6  9
+
+    Check for missing source columns before renaming:
+    >>> rename_columns(df, ['A', 'D'], prefix='new_').columns.tolist()
+    ['new_A', 'B', 'C']
+    >>> rename_columns(df, 'A', 'X', assert_exists=True).columns.tolist()
+    ['X', 'B', 'C']
+    >>> rename_columns(df, ['A', 'D', 'E'], prefix='new_', assert_exists=True)
+    Traceback (most recent call last):
+        ...
+    ValueError: Columns not found: ['D', 'E']
     """
     # Check if old_names is provided
     if not old_names:
@@ -87,6 +100,11 @@ def rename_columns(df, old_names, new_names=None, prefix=None, suffix=None, remo
     # If old_names or new_names are not list, convert them into list
     if not isinstance(old_names, list):
         old_names = [old_names]
+    if assert_exists:
+        missing = [name for name in old_names if name not in df.columns]
+        if missing:
+            raise ValueError(f"Columns not found: {missing}")
+
     if new_names and not isinstance(new_names, list):
         new_names = [new_names]
 
