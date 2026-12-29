@@ -446,31 +446,56 @@ def count_occurrences_with_offset(df, column, string_to_find, offset=1, inplace=
 
 
 
-def proper_case(df, column, strip_spaces=True):
+def proper_case(df, column, strip_spaces=True, *, lowercase_small_words=False, exceptions=None):
     """
     Convert the given pandas DataFrame column to proper case.
-    
+
     Parameters:
     df (pandas.DataFrame): DataFrame containing the column to convert
     column (str): The column name to convert
     strip_spaces (bool, optional): Whether to strip leading and trailing spaces (default is True)
-    
+    lowercase_small_words (bool, optional): Lowercase common English function words
+        such as "and" and "of" except at the start or end of a title (default is False).
+    exceptions (dict, optional): Map whole words to their preferred spelling.
+        Matching ignores case and surrounding punctuation. These spellings take
+        precedence over the small-word rule, including at the start and end.
+
     Returns:
     pandas.DataFrame: The DataFrame with the converted column
-    
+
     Usage:
     >>> df = pd.DataFrame({"name": [" JASON'S HaT ", None, " ANOTHER EXAMPLE  "]})
-    >>> proper_case(df, 'name')
-                 name
-    0      Jason's Hat
-    1             None
-    2  Another Example
+    >>> proper_case(df, 'name')['name'].dropna().tolist()
+    ["Jason's Hat", 'Another Example']
+    >>> df = pd.DataFrame({"title": ["THE DA AND SLED OF DALLAS"]})
+    >>> proper_case(df, 'title', lowercase_small_words=True,
+    ...             exceptions={'da': 'DA', 'sled': 'SLED'})['title'].tolist()
+    ['The DA and SLED of Dallas']
     """
+    small_words = {
+        'a', 'an', 'the', 'and', 'but', 'or', 'nor', 'for', 'so', 'yet',
+        'on', 'in', 'of', 'to', 'by', 'at', 'with', 'from', 'is', 'as', 'be',
+    }
+    spellings = {key.casefold(): value for key, value in (exceptions or {}).items()}
+    # Separate surrounding punctuation without splitting names like O'Brien.
+    word_parts = re.compile(r"(\W*)(\w(?:.*\w)?)(\W*)")
+
     def capitalize(text):
         text = text.strip() if strip_spaces else text  # Strip spaces if enabled
         words = text.split()
         new_words = []
-        for word in words:
+        for index, word in enumerate(words):
+            match = word_parts.fullmatch(word) if spellings or lowercase_small_words else None
+            if match:
+                prefix, core, suffix = match.groups()
+                key = core.casefold()
+                if key in spellings:
+                    new_words.append(prefix + spellings[key] + suffix)
+                    continue
+                if lowercase_small_words and key in small_words:
+                    spelling = key if 0 < index < len(words) - 1 else core.capitalize()
+                    new_words.append(prefix + spelling + suffix)
+                    continue
             word = word.lower()  # Convert to lowercase
             word = word.capitalize()  # Capitalize the first letter
             word = re.sub(r"('\w)", lambda m: m.group(1).lower(), word)  # Correct the internal apostrophe
